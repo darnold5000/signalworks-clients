@@ -1,9 +1,6 @@
 import type Stripe from "stripe";
 import type { ClientOfferItem } from "@/lib/database/phase1-types";
-import {
-  selectFirstCycleCheckoutCouponId,
-  selectRecurringCheckoutCouponId,
-} from "@/lib/offers/checkout-discount";
+import { resolveCheckoutDiscountsForStage } from "@/lib/offers/checkout-subscription-trial";
 import { isEntitlementOfferItem } from "@/lib/offers/offer-item-metadata";
 import {
   createPurchaseFromOffer,
@@ -86,9 +83,9 @@ export function assertCheckoutDiscountCompatibility(items: ClientOfferItem[]) {
   const firstCycle = selectedDiscounts.filter(
     (item) => discountScopeFromMetadata(item) === DISCOUNT_SCOPE.FIRST_CYCLE,
   );
-  if (monthly.length > 1 || firstCycle.length > 1 || (monthly.length && firstCycle.length)) {
+  if (monthly.length > 1 || firstCycle.length > 1) {
     throw new Error(
-      "Stripe Checkout supports one coupon per billing stage. Use one monthly discount or one first-cycle discount, or choose Proposal Only.",
+      "Stripe Checkout supports one recurring discount and one first-payment discount per proposal.",
     );
   }
 }
@@ -208,20 +205,12 @@ export async function createOfferCheckoutSession(args: {
     price: item.stripe_price_id!,
     quantity: item.quantity,
   }));
-  const couponId =
-    stage.cadence === "month"
-      ? selectRecurringCheckoutCouponId(args.offer.items)
-      : null;
-  const firstCycleCouponId =
-    stageIndex === 0
-      ? selectFirstCycleCheckoutCouponId(args.offer.items)
-      : null;
-  if (couponId && firstCycleCouponId) {
-    throw new Error(
-      "Stripe Checkout supports one coupon per billing stage. This proposal combines a monthly discount with a first-cycle discount; remove one or use Proposal Only.",
-    );
-  }
-  const checkoutCouponId = couponId ?? firstCycleCouponId;
+  const { couponId: checkoutCouponId, subscriptionTrialDays } =
+    resolveCheckoutDiscountsForStage({
+      items: args.offer.items,
+      stageIndex,
+      stageCadence: stage.cadence,
+    });
   const discounts = checkoutCouponId
     ? [{ coupon: checkoutCouponId }]
     : undefined;
@@ -250,6 +239,9 @@ export async function createOfferCheckoutSession(args: {
     },
     subscription_data: hasRecurring
       ? {
+          ...(subscriptionTrialDays
+            ? { trial_period_days: subscriptionTrialDays }
+            : {}),
           metadata: {
             tenant_id: args.offer.tenant_id,
             offer_id: args.offer.id,

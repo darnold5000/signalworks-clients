@@ -80,6 +80,7 @@ export const commercialOfferConfigSchema = z
       .min(0)
       .max(120)
       .default(0),
+    firstCycleDiscountDollars: z.coerce.number().min(0).default(0),
     planInclusions: inclusionListSchema.default([...DEFAULT_PLAN_INCLUSIONS]),
     setupInclusions: inclusionListSchema.default([...DEFAULT_SETUP_INCLUSIONS]),
   })
@@ -165,6 +166,7 @@ export function defaultCommercialOfferConfig(
     setupFeeDollars: 0,
     monthlyDiscountDollars: 0,
     monthlyDiscountDurationMonths: 0,
+    firstCycleDiscountDollars: 0,
     planInclusions: [...DEFAULT_PLAN_INCLUSIONS],
     setupInclusions: [...DEFAULT_SETUP_INCLUSIONS],
   });

@@ -43,10 +43,18 @@ export function isManagedCommercialOfferItem(item: ClientOfferItem): boolean {
   }
 
   if (item.item_type === "discount") {
-    return (
+    if (
       item.name === "Monthly discount" &&
       discountScopeFromMetadata(item) === DISCOUNT_SCOPE.RECURRING
-    );
+    ) {
+      return true;
+    }
+    if (
+      item.name === "First payment discount" &&
+      discountScopeFromMetadata(item) === DISCOUNT_SCOPE.FIRST_CYCLE
+    ) {
+      return true;
+    }
   }
 
   return false;

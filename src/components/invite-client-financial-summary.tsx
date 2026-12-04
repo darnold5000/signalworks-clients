@@ -75,6 +75,7 @@ export function InviteClientFinancialSummary({
   const dueFirstCycle = calculateAmountDueFirstCycle(totals);
   const monthlyDiscountCents = extras?.monthly_discount_cents ?? 0;
   const discountDurationMonths = extras?.monthly_discount_duration_months ?? 0;
+  const firstCycleDiscountCents = extras?.first_cycle_discount_cents ?? 0;
   const paidAddOnCount =
     (extras?.paid_add_ons?.length ?? 0) +
     (extras?.custom_service_add_ons?.length ?? 0);
@@ -141,6 +142,12 @@ export function InviteClientFinancialSummary({
                 ? ` for ${discountDurationMonths} mo`
                 : " (ongoing)"}
             </dd>
+          </div>
+        ) : null}
+        {firstCycleDiscountCents > 0 ? (
+          <div className="flex items-start justify-between gap-4">
+            <dt className="text-muted">First payment discount</dt>
+            <dd>-{formatMoney(firstCycleDiscountCents)}</dd>
           </div>
         ) : null}
         <div className="flex items-start justify-between gap-4 border-t border-border pt-3 font-medium">

@@ -8,7 +8,10 @@ import {
   calculateAmountDueFirstCycle,
   calculateOfferTotals,
 } from "@/lib/offers/calculate-totals";
-import { recurringMonthlyDiscountMetadata } from "@/lib/offers/discount-scope";
+import {
+  firstCycleDiscountMetadata,
+  recurringMonthlyDiscountMetadata,
+} from "@/lib/offers/discount-scope";
 import {
   customPaidAddOnMetadata,
   includedSetupMetadata,
@@ -61,6 +64,8 @@ export type InviteCommercialExtras = {
   monthly_discount_cents?: number;
   /** 0 or omitted = discount applies for the life of the subscription. */
   monthly_discount_duration_months?: number;
+  /** Reduces Due Today (first billing cycle), e.g. first month free when set to net MRR. */
+  first_cycle_discount_cents?: number;
   paid_add_ons?: InvitePaidAddOnSelection[];
   custom_platform_components?: InviteCustomPlatformComponent[];
   custom_service_add_ons?: InviteCustomServiceAddOn[];
@@ -424,6 +429,33 @@ export function buildInviteOfferItemRows(args: {
       is_selected: true,
       sort_order: sortOrder++,
       metadata: recurringMonthlyDiscountMetadata(),
+    });
+  }
+
+  if (extras.first_cycle_discount_cents && extras.first_cycle_discount_cents > 0) {
+    rows.push({
+      offer_id: args.offerId,
+      tenant_id: args.tenantId,
+      item_type: "discount",
+      name: "First payment discount",
+      description: "Applies to the first billing cycle",
+      quantity: 1,
+      unit_amount_cents: extras.first_cycle_discount_cents,
+      billing_type: "one_time",
+      billing_interval: null,
+      billing_interval_count: 1,
+      discount_type: "amount",
+      discount_amount_cents: extras.first_cycle_discount_cents,
+      discount_percent: null,
+      discount_duration_type: "once",
+      discount_duration_months: null,
+      stripe_product_id: null,
+      stripe_price_id: null,
+      stripe_coupon_id: null,
+      is_optional: false,
+      is_selected: true,
+      sort_order: sortOrder++,
+      metadata: firstCycleDiscountMetadata(),
     });
   }
 

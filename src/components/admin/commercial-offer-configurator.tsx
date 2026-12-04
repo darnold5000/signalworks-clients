@@ -48,6 +48,7 @@ function configToState(
   setupFeeDollars: string;
   monthlyDiscountDollars: string;
   monthlyDiscountDurationMonths: string;
+  firstCycleDiscountDollars: string;
 } {
   const fallbackPlan =
     plans.find((plan) => plan.plan_key === "launch") ?? plans[0] ?? null;
@@ -102,6 +103,9 @@ function configToState(
     monthlyDiscountDurationMonths: config
       ? String(config.monthlyDiscountDurationMonths)
       : "0",
+    firstCycleDiscountDollars: config
+      ? String(config.firstCycleDiscountDollars)
+      : "0",
   };
 }
 
@@ -118,6 +122,7 @@ export function buildCommercialOfferConfigFromState(args: {
   setupFeeDollars: string;
   monthlyDiscountDollars: string;
   monthlyDiscountDurationMonths: string;
+  firstCycleDiscountDollars: string;
   serviceAddOns: PlatformProductCatalogItem[];
 }): CommercialOfferConfig {
   const parsedMonthly = Number.parseFloat(args.monthlyPriceDollars);
@@ -187,6 +192,8 @@ export function buildCommercialOfferConfigFromState(args: {
     monthlyDiscountDollars: Number.parseFloat(args.monthlyDiscountDollars) || 0,
     monthlyDiscountDurationMonths:
       Number.parseInt(args.monthlyDiscountDurationMonths, 10) || 0,
+    firstCycleDiscountDollars:
+      Number.parseFloat(args.firstCycleDiscountDollars) || 0,
     planInclusions: args.planInclusions,
     setupInclusions: args.setupInclusions,
   };
@@ -271,6 +278,9 @@ export function CommercialOfferConfigurator({
       0,
       Number.parseInt(state.monthlyDiscountDurationMonths, 10) || 0,
     );
+    const firstCycleDiscountCents = dollarsToCents(
+      Number.parseFloat(state.firstCycleDiscountDollars) || 0,
+    );
 
     const paid_add_ons = state.serviceAddOnSelections
       .map((selection) => {
@@ -334,6 +344,8 @@ export function CommercialOfferConfigurator({
         monthlyDiscountCents > 0 && durationMonths > 0
           ? durationMonths
           : undefined,
+      first_cycle_discount_cents:
+        firstCycleDiscountCents > 0 ? firstCycleDiscountCents : undefined,
       paid_add_ons: paid_add_ons.length > 0 ? paid_add_ons : undefined,
       custom_platform_components:
         custom_platform_components.length > 0
@@ -438,8 +450,9 @@ export function CommercialOfferConfigurator({
           <header>
             <h3 className="text-sm font-medium">One-time &amp; discounts</h3>
             <p className="mt-1 text-sm text-muted">
-              Setup fees are due upfront. Monthly discounts reduce recurring
-              MRR.
+              Setup fees are due upfront. Monthly discounts reduce ongoing MRR.
+              First-payment discounts reduce Due Today (use Final MRR for first
+              month free).
             </p>
           </header>
           <label className="block max-w-xs space-y-1.5">
@@ -497,8 +510,32 @@ export function CommercialOfferConfigurator({
             </label>
           </div>
           <p className="text-xs text-muted">
-            Leave duration at 0 for a permanent discount. After the selected
-            months, Stripe charges full recurring price.
+            Leave duration at 0 for a permanent monthly discount. After the
+            selected months, Stripe charges full recurring price.
+          </p>
+          <label className="block max-w-xs space-y-1.5">
+            <span className="text-sm font-medium">
+              First payment discount (USD)
+            </span>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              disabled={disabled}
+              value={state.firstCycleDiscountDollars}
+              onChange={(event) =>
+                setState((current) => ({
+                  ...current,
+                  firstCycleDiscountDollars: event.target.value,
+                }))
+              }
+              className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm disabled:opacity-60"
+            />
+          </label>
+          <p className="text-xs text-muted">
+            One-time reduction on the first billing cycle. For first month free
+            with an ongoing bundle discount, enter the same amount shown as
+            Final MRR in the summary.
           </p>
         </section>
 

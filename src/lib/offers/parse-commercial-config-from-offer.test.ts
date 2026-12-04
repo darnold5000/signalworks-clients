@@ -112,6 +112,7 @@ describe("parseCommercialConfigFromOffer", () => {
       setupFeeDollars: 25,
       monthlyDiscountDollars: 10,
       monthlyDiscountDurationMonths: 3,
+      firstCycleDiscountDollars: 0,
       planInclusions: ["Website"],
       setupInclusions: ["Database"],
     });

@@ -168,6 +168,36 @@ describe("build-invite-offer", () => {
     );
   });
 
+  it("supports ongoing monthly and first-payment discounts together", () => {
+    const rows = buildInviteOfferItemRows({
+      tenantId: "tenant-1",
+      offerId: "offer-1",
+      plan,
+      products: [],
+      extras: {
+        monthly_discount_cents: 2000,
+        first_cycle_discount_cents: 17900,
+      },
+    });
+
+    const monthly = rows.find((row) => row.name === "Monthly discount");
+    const firstPayment = rows.find((row) => row.name === "First payment discount");
+    expect(monthly?.unit_amount_cents).toBe(2000);
+    expect(firstPayment?.unit_amount_cents).toBe(17900);
+
+    const draftItems = buildDraftOfferItemsForSummary({
+      plan,
+      products: [],
+      extras: {
+        monthly_discount_cents: 2000,
+        first_cycle_discount_cents: 17900,
+      },
+    });
+    const totals = calculateOfferTotals(draftItems);
+    expect(totals.recurring_total_cents).toBe(17900);
+    expect(calculateAmountDueFirstCycle(totals)).toBe(0);
+  });
+
   it("requires a positive amount for custom plans", () => {
     expect(validateCustomPlanPrice("custom", 0)).toMatch(/greater than zero/i);
     expect(validateCustomPlanPrice("custom", 50000)).toBeNull();

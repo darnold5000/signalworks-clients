@@ -91,6 +91,9 @@ export async function applyCommercialConfigToOffer(args: {
   );
   const monthlyDiscountDurationMonths =
     args.config.monthlyDiscountDurationMonths;
+  const firstCycleDiscountCents = dollarsToCents(
+    args.config.firstCycleDiscountDollars,
+  );
 
   const paidAddOns = args.config.serviceAddOns.map((selection) => {
     const catalogItem = serviceAddOnCatalog.find(
@@ -203,6 +206,8 @@ export async function applyCommercialConfigToOffer(args: {
         monthlyDiscountCents > 0 && monthlyDiscountDurationMonths > 0
           ? monthlyDiscountDurationMonths
           : undefined,
+      first_cycle_discount_cents:
+        firstCycleDiscountCents > 0 ? firstCycleDiscountCents : undefined,
       paid_add_ons: paidAddOns.length > 0 ? paidAddOns : undefined,
       custom_platform_components:
         customPlatformComponents.length > 0

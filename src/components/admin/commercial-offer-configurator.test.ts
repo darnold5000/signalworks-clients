@@ -41,6 +41,7 @@ describe("buildCommercialOfferConfigFromState", () => {
       setupFeeDollars: "0",
       monthlyDiscountDollars: "0",
       monthlyDiscountDurationMonths: "0",
+      firstCycleDiscountDollars: "0",
       serviceAddOns: [],
     });
 
@@ -109,6 +110,7 @@ describe("buildCommercialOfferConfigFromState", () => {
       setupFeeDollars: "0",
       monthlyDiscountDollars: "0",
       monthlyDiscountDurationMonths: "0",
+      firstCycleDiscountDollars: "0",
       serviceAddOns: [
         {
           id: "inventory",

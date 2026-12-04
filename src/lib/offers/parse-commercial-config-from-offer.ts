@@ -11,6 +11,10 @@ import {
   hasManagedCommercialPricing,
   isManagedCommercialOfferItem,
 } from "@/lib/offers/managed-commercial-items";
+import {
+  DISCOUNT_SCOPE,
+  discountScopeFromMetadata,
+} from "@/lib/offers/discount-scope";
 import type { PlatformPricingMode } from "@/lib/offers/offer-item-metadata";
 
 function configuredPricingMode(item: ClientOfferItem): PlatformPricingMode {
@@ -111,16 +115,28 @@ export function parseCommercialConfigFromOffer(
     ? setupFeeItem.unit_amount_cents / 100
     : 0;
 
-  const discountItem = items.find(
-    (item) => item.item_type === "discount" && isManagedCommercialOfferItem(item),
+  const monthlyDiscountItem = items.find(
+    (item) =>
+      item.item_type === "discount" &&
+      isManagedCommercialOfferItem(item) &&
+      discountScopeFromMetadata(item) === DISCOUNT_SCOPE.RECURRING,
   );
-  const monthlyDiscountDollars = discountItem
-    ? discountItem.unit_amount_cents / 100
+  const firstCycleDiscountItem = items.find(
+    (item) =>
+      item.item_type === "discount" &&
+      isManagedCommercialOfferItem(item) &&
+      discountScopeFromMetadata(item) === DISCOUNT_SCOPE.FIRST_CYCLE,
+  );
+  const monthlyDiscountDollars = monthlyDiscountItem
+    ? monthlyDiscountItem.unit_amount_cents / 100
     : 0;
   const monthlyDiscountDurationMonths =
-    discountItem?.discount_duration_type === "repeating"
-      ? (discountItem.discount_duration_months ?? 0)
+    monthlyDiscountItem?.discount_duration_type === "repeating"
+      ? (monthlyDiscountItem.discount_duration_months ?? 0)
       : 0;
+  const firstCycleDiscountDollars = firstCycleDiscountItem
+    ? firstCycleDiscountItem.unit_amount_cents / 100
+    : 0;
 
   return {
     planKey: planKey as CommercialOfferConfig["planKey"],
@@ -133,6 +149,7 @@ export function parseCommercialConfigFromOffer(
     setupFeeDollars,
     monthlyDiscountDollars,
     monthlyDiscountDurationMonths,
+    firstCycleDiscountDollars,
     planInclusions,
     setupInclusions,
   };
