@@ -33,8 +33,8 @@ export function PublicProposalCheckoutResume({
     <div className="space-y-3">
       <p className="text-sm text-muted">
         {needsAnnualSetup
-          ? "Monthly billing is active for this proposal. Continue in Stripe to finish annual billing setup. No portal login is required."
-          : "Payment setup for this proposal is still in progress. Continue in Stripe to finish checkout. No portal login is required."}
+          ? "This proposal is already accepted. Monthly billing is active. Continue in Stripe to finish annual billing. If you left earlier, we'll open a fresh checkout."
+          : "This proposal is already accepted. Continue in Stripe to finish payment. If you left earlier, or the previous checkout expired, we'll open a fresh checkout. You don't need to accept again."}
       </p>
       <Link
         href={`/proposal/${token}/checkout/continue`}

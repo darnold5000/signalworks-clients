@@ -3,9 +3,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import {
-  continueMixedCheckoutFromReturnedSession,
-  isSafeCheckoutRedirectUrl,
   requestFromHeaders,
+  resumeProposalCheckoutSession,
 } from "@/lib/offers/continue-mixed-checkout";
 import {
   resolvePublicCheckoutSessionId,
@@ -52,37 +51,25 @@ export default async function PublicProposalCheckoutContinuePage({
         notFound();
       }
 
-      if (
-        session.status === "open" &&
-        session.url &&
-        isSafeCheckoutRedirectUrl(session.url)
-      ) {
-        nextPath = session.url;
-      } else {
-        const result = await continueMixedCheckoutFromReturnedSession({
-          session,
-          tenantId: proposal.offer.tenant_id,
-          purchaserUserId: null,
-          purchaserEmail: proposal.recipient.email,
-          request: requestFromHeaders(
-            await headers(),
-            `/proposal/${token}/checkout/continue`,
-          ),
-          existingCustomerId:
-            typeof session.customer === "string"
-              ? session.customer
-              : session.customer?.id,
-          returnContext: { kind: "public_proposal", token },
-        });
+      const result = await resumeProposalCheckoutSession({
+        session,
+        offer: proposal.offer,
+        purchaserUserId: null,
+        purchaserEmail: proposal.recipient.email,
+        request: requestFromHeaders(
+          await headers(),
+          `/proposal/${token}/checkout/continue`,
+        ),
+        returnContext: { kind: "public_proposal", token },
+      });
 
-        if (result.status === "redirect") {
-          nextPath = result.url;
-        } else if (result.status === "complete") {
-          nextPath = `/proposal/${token}/checkout/success?session_id=${encodeURIComponent(result.sessionId)}`;
-        } else {
-          awaitingConfirmation = result.status === "awaiting_confirmation";
-          needsManualContinue = result.status === "needs_manual_continue";
-        }
+      if (result.status === "redirect") {
+        nextPath = result.url;
+      } else if (result.status === "complete") {
+        nextPath = `/proposal/${token}/checkout/success?session_id=${encodeURIComponent(result.sessionId)}`;
+      } else {
+        awaitingConfirmation = result.status === "awaiting_confirmation";
+        needsManualContinue = result.status === "needs_manual_continue";
       }
     } catch {
       awaitingConfirmation = true;

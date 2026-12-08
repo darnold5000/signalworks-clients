@@ -52,7 +52,10 @@ vi.mock("@/lib/stripe-sync", async (importOriginal) => {
   };
 });
 
-import { continueMixedCheckoutFromReturnedSession } from "@/lib/offers/continue-mixed-checkout";
+import {
+  classifyCheckoutSessionForResume,
+  continueMixedCheckoutFromReturnedSession,
+} from "@/lib/offers/continue-mixed-checkout";
 
 function item(id: string, interval: "month" | "year"): ClientOfferItem {
   return {
@@ -282,5 +285,37 @@ describe("mixed Checkout browser return", () => {
     expect(mocks.sync).not.toHaveBeenCalled();
     expect(mocks.create).not.toHaveBeenCalled();
     expect(result).toEqual({ status: "awaiting_confirmation" });
+  });
+});
+
+describe("classifyCheckoutSessionForResume", () => {
+  it("reuses an open hosted session", () => {
+    expect(
+      classifyCheckoutSessionForResume({
+        status: "open",
+        url: "https://checkout.stripe.com/c/pay/cs_open",
+        payment_status: "unpaid",
+      }),
+    ).toBe("reuse");
+  });
+
+  it("replaces an expired session so the client is not stuck", () => {
+    expect(
+      classifyCheckoutSessionForResume({
+        status: "expired",
+        url: null,
+        payment_status: "unpaid",
+      }),
+    ).toBe("replace");
+  });
+
+  it("treats a paid session as completed", () => {
+    expect(
+      classifyCheckoutSessionForResume({
+        status: "complete",
+        url: null,
+        payment_status: "paid",
+      }),
+    ).toBe("completed");
   });
 });

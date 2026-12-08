@@ -1,7 +1,10 @@
 import type Stripe from "stripe";
 import type { OfferCheckoutReturnContext } from "@/lib/offers/checkout-return-urls";
 import { createOfferCheckoutSession } from "@/lib/offers/checkout";
-import { getOfferWithItemsWithServiceClient } from "@/lib/offers/queries";
+import {
+  getOfferWithItemsWithServiceClient,
+  type OfferWithItems,
+} from "@/lib/offers/queries";
 import { checkoutSessionCompleted } from "@/lib/offers/checkout-state";
 import { createServiceClient } from "@/lib/supabase/server";
 import {
@@ -20,6 +23,25 @@ function sessionCustomerId(
 ): string | null {
   if (typeof session.customer === "string") return session.customer;
   return session.customer?.id ?? null;
+}
+
+/**
+ * Abandoned Checkout Sessions expire after about a day. Reusing that URL
+ * blocks the client. Open sessions are reused; finished stages continue;
+ * expired or canceled sessions are replaced.
+ */
+export function classifyCheckoutSessionForResume(
+  session: Pick<Stripe.Checkout.Session, "status" | "url" | "payment_status">,
+): "reuse" | "completed" | "replace" {
+  if (
+    session.status === "open" &&
+    session.url &&
+    isSafeCheckoutRedirectUrl(session.url)
+  ) {
+    return "reuse";
+  }
+  if (checkoutSessionCompleted(session)) return "completed";
+  return "replace";
 }
 
 export function isSafeCheckoutRedirectUrl(url: string): boolean {
@@ -133,6 +155,58 @@ export async function continueMixedCheckoutFromReturnedSession(args: {
     }
   } catch (error) {
     console.error("continueMixedCheckoutFromReturnedSession", error);
+  }
+
+  return { status: "needs_manual_continue" };
+}
+
+/**
+ * Public proposal return path. Clients often accept, leave Stripe, and come
+ * back after the Checkout Session has expired. That must start a new session
+ * instead of asking them to accept the proposal again.
+ */
+export async function resumeProposalCheckoutSession(args: {
+  session: Stripe.Checkout.Session;
+  offer: OfferWithItems;
+  purchaserUserId: string | null;
+  purchaserEmail: string;
+  request: Request;
+  returnContext?: OfferCheckoutReturnContext;
+}): Promise<MixedCheckoutContinuation> {
+  const classification = classifyCheckoutSessionForResume(args.session);
+  if (classification === "reuse" && args.session.url) {
+    return { status: "redirect", url: args.session.url };
+  }
+
+  if (classification === "completed") {
+    return continueMixedCheckoutFromReturnedSession({
+      session: args.session,
+      tenantId: args.offer.tenant_id,
+      purchaserUserId: args.purchaserUserId,
+      purchaserEmail: args.purchaserEmail,
+      request: args.request,
+      existingCustomerId: sessionCustomerId(args.session),
+      returnContext: args.returnContext,
+    });
+  }
+
+  try {
+    const { session } = await createOfferCheckoutSession({
+      offer: args.offer,
+      purchaserUserId: args.purchaserUserId,
+      purchaserEmail: args.purchaserEmail,
+      request: args.request,
+      existingCustomerId: sessionCustomerId(args.session),
+      returnContext: args.returnContext,
+    });
+    if (session.url && isSafeCheckoutRedirectUrl(session.url)) {
+      return { status: "redirect", url: session.url };
+    }
+    if (checkoutSessionCompleted(session)) {
+      return { status: "complete", sessionId: session.id };
+    }
+  } catch (error) {
+    console.error("resumeProposalCheckoutSession", error);
   }
 
   return { status: "needs_manual_continue" };
