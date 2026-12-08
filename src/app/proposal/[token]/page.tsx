@@ -19,10 +19,20 @@ export default async function PublicProposalPage({
     tenantId: proposal.offer.tenant_id,
     offerId: proposal.offer.id,
   });
+  const billingMethod = resolveOfferBillingMethod(proposal.offer);
   const terminal =
     proposal.offer.status === "purchased" ||
-    (proposal.offer.status === "accepted" &&
-      resolveOfferBillingMethod(proposal.offer) === "proposal_only");
+    (proposal.offer.status === "accepted" && billingMethod === "proposal_only");
+  const paymentSetupInProgress =
+    billingMethod === "stripe_checkout" &&
+    (proposal.offer.status === "checkout_started" ||
+      (proposal.offer.status === "accepted" &&
+        Boolean(proposal.recipient.accepted_at)));
+  const showCheckoutResume =
+    Boolean(checkoutResume?.needsCheckoutResume) ||
+    Boolean(checkoutResume?.needsAnnualSetup) ||
+    Boolean(checkoutResume?.purchaseComplete) ||
+    paymentSetupInProgress;
   const termsHref = proposal.terms ? `/proposal/${token}/terms` : null;
   const sowHref = proposal.sow ? `/proposal/${token}/sow` : null;
 
@@ -39,13 +49,14 @@ export default async function PublicProposalPage({
             <p className="text-sm font-medium text-success">
               This proposal has already been completed.
             </p>
-          ) : checkoutResume?.needsAnnualSetup ||
-            checkoutResume?.purchaseComplete ? (
+          ) : showCheckoutResume ? (
             <PublicProposalCheckoutResume
               token={token}
-              needsAnnualSetup={checkoutResume.needsAnnualSetup}
-              needsCheckoutResume={checkoutResume.needsCheckoutResume}
-              purchaseComplete={checkoutResume.purchaseComplete}
+              needsAnnualSetup={checkoutResume?.needsAnnualSetup ?? false}
+              needsCheckoutResume={
+                checkoutResume?.needsCheckoutResume ?? paymentSetupInProgress
+              }
+              purchaseComplete={checkoutResume?.purchaseComplete ?? false}
             />
           ) : (
             <PublicProposalAcceptance
@@ -59,9 +70,7 @@ export default async function PublicProposalPage({
               requiresSow={Boolean(proposal.sow)}
               termsHref={termsHref}
               sowHref={sowHref}
-              proposalOnly={
-                resolveOfferBillingMethod(proposal.offer) === "proposal_only"
-              }
+              proposalOnly={billingMethod === "proposal_only"}
             />
           )
         }

@@ -21,7 +21,51 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   const proposal = await getPublicProposal(token);
   if (!proposal) return NextResponse.json({ error: "Proposal link is invalid or expired." }, { status: 404 });
   const { offer, recipient, terms, sow } = proposal;
-  if (offer.status === "accepted" || offer.status === "purchased") {
+  if (offer.status === "purchased") {
+    return NextResponse.json({ ok: true, accepted: true, checkoutUrl: null });
+  }
+  if (
+    offer.status === "checkout_started" ||
+    (offer.status === "accepted" &&
+      resolveOfferBillingMethod(offer) !== "proposal_only" &&
+      recipient.accepted_at)
+  ) {
+    if (!isStripeConfigured()) {
+      return NextResponse.json(
+        { error: "Stripe is not configured. Contact Signal Works to complete billing setup." },
+        { status: 503 },
+      );
+    }
+    const { data: subscription } = await createServiceClient()
+      .from(TABLES.tenantSubscriptions)
+      .select("stripe_customer_id")
+      .eq("tenant_id", offer.tenant_id)
+      .not("stripe_customer_id", "is", null)
+      .limit(1)
+      .maybeSingle();
+    try {
+      const { session } = await createOfferCheckoutSession({
+        offer,
+        purchaserUserId: null,
+        purchaserEmail: recipient.email,
+        request,
+        existingCustomerId: (subscription?.stripe_customer_id as string | null) ?? null,
+        returnContext: { kind: "public_proposal", token },
+      });
+      return NextResponse.json({
+        ok: true,
+        accepted: true,
+        billingMethod: "stripe_checkout",
+        checkoutUrl: session.url,
+      });
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Could not resume checkout." },
+        { status: 502 },
+      );
+    }
+  }
+  if (offer.status === "accepted") {
     return NextResponse.json({ ok: true, accepted: true, checkoutUrl: null });
   }
   if (offer.status !== "draft" && offer.status !== "published" && offer.status !== "viewed") {

@@ -100,13 +100,16 @@ export async function getPublicProposalCheckoutResume(args: {
         Boolean(purchase.annual_checkout_session_id))) &&
     (purchase.annual_recurring_total_cents ?? 0) > 0;
 
+  const checkoutInProgress =
+    purchase.checkout_state === "pending" ||
+    purchase.checkout_state === "failed" ||
+    (purchase.checkout_state == null &&
+      (purchase.status === "pending" || purchase.status === "checkout_created"));
+
   return {
     needsAnnualSetup,
     needsCheckoutResume:
-      !purchaseComplete &&
-      (needsAnnualSetup ||
-        purchase.checkout_state === "pending" ||
-        purchase.checkout_state === "failed"),
+      !purchaseComplete && (needsAnnualSetup || checkoutInProgress),
     purchaseComplete,
   };
 }

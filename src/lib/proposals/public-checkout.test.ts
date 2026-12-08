@@ -92,6 +92,25 @@ describe("public proposal checkout access", () => {
     });
   });
 
+  it("reports when the first checkout stage is still in progress", async () => {
+    mocks.findReusableOfferPurchase.mockResolvedValue({
+      checkout_state: "pending",
+      status: "checkout_created",
+      stripe_checkout_session_id: "cs_test",
+    });
+
+    await expect(
+      getPublicProposalCheckoutResume({
+        tenantId: "tenant-1",
+        offerId: "offer-1",
+      }),
+    ).resolves.toEqual({
+      needsAnnualSetup: false,
+      needsCheckoutResume: true,
+      purchaseComplete: false,
+    });
+  });
+
   it("reports when annual setup is still required", async () => {
     mocks.findReusableOfferPurchase.mockResolvedValue({
       checkout_state: "monthly_complete",
