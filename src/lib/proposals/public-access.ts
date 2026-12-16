@@ -1,4 +1,5 @@
-import type { ClientOffer, ClientOfferFeature, ClientOfferItem, LegalDocument, ProposalRecipient } from "@/lib/database/phase1-types";
+import type { ClientOffer, ClientOfferFeature, ClientOfferItem, LegalDocument, ProposalRecipient, TenantInternalStatus } from "@/lib/database/phase1-types";
+import { proposalMayReplaceInternalStatus } from "@/lib/admin/agreement-status";
 import { hashProposalAccessToken } from "@/lib/admin/send-proposal-service";
 import { createServiceClient } from "@/lib/supabase/server";
 import { TABLES } from "@/lib/supabase/tables";
@@ -30,7 +31,12 @@ export async function getPublicProposal(token: string, markViewed = false): Prom
     await supabase.from(TABLES.proposalRecipients).update({ viewed_at: recipient.viewed_at ?? now }).eq("id", recipient.id);
     if (offer.status === "draft" || offer.status === "published") {
       await supabase.from(TABLES.clientOffers).update({ status: "viewed", published_at: offer.published_at ?? now }).eq("id", offer.id).in("status", ["draft", "published"]);
-      await supabase.from(TABLES.tenantProfiles).update({ internal_status: "awaiting_agreement", onboarding_status: "offer_viewed" }).eq("tenant_id", offer.tenant_id);
+      const { data: profile } = await supabase.from(TABLES.tenantProfiles).select("internal_status").eq("tenant_id", offer.tenant_id).maybeSingle();
+      const statusPatch: { onboarding_status: "offer_viewed"; internal_status?: "awaiting_agreement" } = { onboarding_status: "offer_viewed" };
+      if (proposalMayReplaceInternalStatus(profile?.internal_status as TenantInternalStatus | null)) {
+        statusPatch.internal_status = "awaiting_agreement";
+      }
+      await supabase.from(TABLES.tenantProfiles).update(statusPatch).eq("tenant_id", offer.tenant_id);
       offer.status = "viewed";
     }
   }

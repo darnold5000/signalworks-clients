@@ -6,7 +6,6 @@ import {
   getPublicProposalForCheckout,
   stripeSessionMatchesProposal,
 } from "@/lib/proposals/public-checkout";
-import { siteConfig } from "@/lib/site";
 import { getStripe } from "@/lib/stripe";
 import { syncClientFromCheckoutSession } from "@/lib/stripe-sync";
 
@@ -54,39 +53,19 @@ export default async function PublicProposalCheckoutSuccessPage({
   return (
     <main className="mx-auto max-w-2xl px-4 py-16">
       <h1 className="text-2xl font-semibold text-foreground">
-        Your services are set up
+        {synced ? "Thanks, your payment was successful." : "Confirming your payment"}
       </h1>
       <p className="mt-3 text-sm text-muted">
         {synced
-          ? "Stripe confirmed payment for this proposal. Signal Works will continue onboarding from here."
+          ? "Watch for an email soon with a link to set up your Signal Works Website Management account."
           : "Payment confirmation can take a moment. If anything still looks incomplete, return to your proposal and resume checkout."}
       </p>
-      <div className="mt-6 rounded-lg border border-border bg-surface p-4 text-sm text-muted">
-        <p className="font-medium text-foreground">
-          Manage your website and billing
-        </p>
-        <p className="mt-2">
-          Your {siteConfig.productName} portal account is separate from this
-          proposal payment. If you do not already have portal access, ask your
-          Signal Works contact to send an invite to{" "}
-          <span className="font-medium text-foreground">
-            {proposal.recipient.email}
-          </span>
-          . After that, sign in or use Forgot Password to set up your password.
-        </p>
-      </div>
-      <div className="mt-6 flex flex-wrap gap-3">
+      <div className="mt-6">
         <Link
           href={`/proposal/${token}`}
           className="inline-flex rounded-md border border-border px-4 py-2.5 text-sm font-medium text-foreground hover:bg-background"
         >
           Return to proposal
-        </Link>
-        <Link
-          href="/login"
-          className="inline-flex rounded-md bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-accent-hover"
-        >
-          Sign in to {siteConfig.productName}
         </Link>
       </div>
     </main>

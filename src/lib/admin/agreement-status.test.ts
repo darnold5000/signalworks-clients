@@ -33,6 +33,16 @@ describe("agreement-aware client status", () => {
     expect(resolve(["purchased", "accepted"])).toBe("active");
   });
 
+  it("keeps a saved Active customer while a proposal is still open", () => {
+    expect(
+      resolveAgreementAwareInternalStatus({
+        storedStatus: "active",
+        tenantStatus: "active",
+        offerStatuses: ["published", "viewed"],
+      }),
+    ).toBe("active");
+  });
+
   it("preserves unrelated stored client statuses", () => {
     expect(
       resolveAgreementAwareInternalStatus({

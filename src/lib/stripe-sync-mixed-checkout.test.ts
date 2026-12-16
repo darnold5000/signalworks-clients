@@ -32,7 +32,9 @@ vi.mock("@/lib/supabase/server", () => ({
         is: () => chain,
         limit: () => chain,
         order: () => chain,
-        maybeSingle: async () => ({ data: { id: "purchase-1" } }),
+        maybeSingle: async () => ({
+          data: { id: "purchase-1", tenant_id: "tenant-1" },
+        }),
       };
       return chain;
     },
@@ -41,6 +43,10 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/stripe", () => ({ getStripe: () => null }));
 vi.mock("@/lib/activity/log-tenant-activity", () => ({
   logTenantActivity: vi.fn(),
+}));
+const sendSetup = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/portal/send-setup-after-payment", () => ({
+  sendPortalSetupEmailAfterPayment: sendSetup,
 }));
 
 import {
@@ -77,6 +83,7 @@ function checkoutSession(args: {
 describe("mixed Checkout webhook synchronization", () => {
   beforeEach(() => {
     writes.length = 0;
+    sendSetup.mockReset();
   });
 
   it("keeps the purchase partial after stage 1 succeeds", async () => {
@@ -94,6 +101,7 @@ describe("mixed Checkout webhook synchronization", () => {
       stripe_subscription_id: "sub_month",
     });
     expect(purchaseWrite?.value).not.toHaveProperty("purchased_at");
+    expect(sendSetup).not.toHaveBeenCalled();
     expect(
       writes.some(
         (write) =>
@@ -171,5 +179,12 @@ describe("mixed Checkout webhook synchronization", () => {
         value: expect.objectContaining({ status: "purchased" }),
       }),
     );
+    expect(sendSetup).toHaveBeenCalledWith({
+      tenantId: "tenant-1",
+      purchaseId: "purchase-1",
+      offerId: "offer-1",
+      email: null,
+      fullName: null,
+    });
   });
 });

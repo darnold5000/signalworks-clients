@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { logTenantActivity } from "@/lib/activity/log-tenant-activity";
 import { deliverClientProposalLink } from "@/lib/admin/client-invite-link";
+import { proposalMayReplaceInternalStatus } from "@/lib/admin/agreement-status";
 import { proposalCanBeSent, proposalSendDisabledReason } from "@/lib/admin/proposal-send-policy";
-import type { TenantContact } from "@/lib/database/phase1-types";
+import type { TenantContact, TenantInternalStatus } from "@/lib/database/phase1-types";
 import { prepareOfferForSend } from "@/lib/offers/prepare-offer-for-send";
 import { getOfferWithItems } from "@/lib/offers/queries";
 import { portalUrlForInvites } from "@/lib/site";
@@ -85,7 +86,12 @@ export async function sendProposalToClient(args: {
   if (sent.length > 0 && initialOffer.status === "draft") {
     const now = new Date().toISOString();
     await supabase.from(TABLES.clientOffers).update({ status: "published", published_at: now }).eq("id", args.offerId).eq("status", "draft");
-    await supabase.from(TABLES.tenantProfiles).update({ internal_status: "awaiting_agreement", onboarding_status: "invited" }).eq("tenant_id", args.tenantId);
+    const { data: profile } = await supabase.from(TABLES.tenantProfiles).select("internal_status").eq("tenant_id", args.tenantId).maybeSingle();
+    const statusPatch: { onboarding_status: "invited"; internal_status?: "awaiting_agreement" } = { onboarding_status: "invited" };
+    if (proposalMayReplaceInternalStatus(profile?.internal_status as TenantInternalStatus | null)) {
+      statusPatch.internal_status = "awaiting_agreement";
+    }
+    await supabase.from(TABLES.tenantProfiles).update(statusPatch).eq("tenant_id", args.tenantId);
   }
 
   await logTenantActivity({

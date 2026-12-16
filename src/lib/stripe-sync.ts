@@ -15,6 +15,7 @@ import {
   checkoutSessionCompleted,
   checkoutStateAfterCompletedStage,
 } from "@/lib/offers/checkout-state";
+import { sendPortalSetupEmailAfterPayment } from "@/lib/portal/send-setup-after-payment";
 
 export function resolveAggregateTenantStatus(
   statuses: SubscriptionStatus[],
@@ -364,6 +365,20 @@ export async function syncClientFromCheckoutSession(
           })
           .eq("tenant_id", tenantId);
       }
+    }
+  }
+
+  if (isPaid && finalCheckoutStage && tenantId && purchaseId) {
+    try {
+      await sendPortalSetupEmailAfterPayment({
+        tenantId,
+        purchaseId,
+        offerId,
+        email: session.customer_details?.email ?? session.customer_email ?? null,
+        fullName: session.customer_details?.name ?? null,
+      });
+    } catch (error) {
+      console.error("[stripe-sync] portal setup email", error);
     }
   }
 
