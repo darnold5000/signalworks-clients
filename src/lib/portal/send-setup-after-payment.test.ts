@@ -5,6 +5,8 @@ const state = vi.hoisted(() => ({
   recipient: null as { email: string; name: string | null } | null,
   tenantName: "Ada Co" as string | null,
   roleId: "role-1" as string | null,
+  snapshot: {} as Record<string, unknown>,
+  loseClaim: false,
 }));
 
 const mocks = vi.hoisted(() => ({
@@ -16,18 +18,33 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/supabase/server", () => ({
   createServiceClient: () => ({
     from: (table: string) => {
+      let writing = false;
       const chain = {
         select: () => chain,
         eq: () => chain,
         is: () => chain,
+        filter: () => chain,
         limit: () => chain,
         upsert: async () => ({ error: null }),
-        update: () => chain,
+        update: () => {
+          writing = true;
+          return chain;
+        },
         maybeSingle: async () => {
           if (table === "tenant_activity_log") return { data: state.alreadySent };
           if (table === "proposal_recipients") return { data: state.recipient };
           if (table === "tenants") {
             return { data: state.tenantName ? { display_name: state.tenantName } : null };
+          }
+          if (table === "purchases" && writing) {
+            if (state.loseClaim || state.snapshot.portal_setup_email_sent === true) {
+              return { data: null };
+            }
+            state.snapshot = { ...state.snapshot, portal_setup_email_sent: true };
+            return { data: { id: "purchase-1" } };
+          }
+          if (table === "purchases") {
+            return { data: { purchase_snapshot: state.snapshot } };
           }
           return { data: null };
         },
@@ -55,6 +72,8 @@ describe("sendPortalSetupEmailAfterPayment", () => {
     state.recipient = { email: "ada@example.com", name: "Ada Client" };
     state.tenantName = "Ada Co";
     state.roleId = "role-1";
+    state.snapshot = {};
+    state.loseClaim = false;
     mocks.createLink.mockReset();
     mocks.deliver.mockReset();
     mocks.log.mockReset();
@@ -108,6 +127,21 @@ describe("sendPortalSetupEmailAfterPayment", () => {
     expect(mocks.deliver).toHaveBeenCalledWith(
       expect.objectContaining({ email: "ada@example.com", fullName: "Ada Client" }),
     );
+  });
+
+  it("does not create a second invite when another payment sync already claimed the email", async () => {
+    state.loseClaim = true;
+
+    await sendPortalSetupEmailAfterPayment({
+      tenantId: "tenant-1",
+      purchaseId: "purchase-1",
+      offerId: "offer-1",
+      email: "payer@example.com",
+      fullName: "Pat Payer",
+    });
+
+    expect(mocks.createLink).not.toHaveBeenCalled();
+    expect(mocks.deliver).not.toHaveBeenCalled();
   });
 
   it("does not send a second setup email for the same purchase", async () => {

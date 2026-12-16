@@ -76,6 +76,64 @@ export async function grantClientPortalAccess(
   };
 }
 
+const SETUP_EMAIL_FLAG = "portal_setup_email_sent";
+
+/**
+ * One of the success page and the Stripe webhook can finish at the same time.
+ * Claiming the purchase row first means only one of them creates an invite link.
+ * A second link would expire the first.
+ */
+async function claimPortalSetupEmail(
+  supabase: ServiceClient,
+  purchaseId: string,
+): Promise<boolean> {
+  const { data: purchase } = await supabase
+    .from(TABLES.purchases)
+    .select("purchase_snapshot")
+    .eq("id", purchaseId)
+    .maybeSingle();
+  if (!purchase) return false;
+
+  const snapshot = (purchase.purchase_snapshot ?? {}) as Record<string, unknown>;
+  if (snapshot[SETUP_EMAIL_FLAG] === true) return false;
+
+  const { data: claimed, error } = await supabase
+    .from(TABLES.purchases)
+    .update({
+      purchase_snapshot: { ...snapshot, [SETUP_EMAIL_FLAG]: true },
+    })
+    .eq("id", purchaseId)
+    .filter(`purchase_snapshot->>${SETUP_EMAIL_FLAG}`, "is", null)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    console.error("[portal-setup-email] claim", error.message);
+    return false;
+  }
+  return Boolean(claimed);
+}
+
+async function releasePortalSetupEmailClaim(
+  supabase: ServiceClient,
+  purchaseId: string,
+): Promise<void> {
+  const { data: purchase } = await supabase
+    .from(TABLES.purchases)
+    .select("purchase_snapshot")
+    .eq("id", purchaseId)
+    .maybeSingle();
+  if (!purchase) return;
+  const snapshot = {
+    ...((purchase.purchase_snapshot ?? {}) as Record<string, unknown>),
+  };
+  delete snapshot[SETUP_EMAIL_FLAG];
+  await supabase
+    .from(TABLES.purchases)
+    .update({ purchase_snapshot: snapshot })
+    .eq("id", purchaseId);
+}
+
 /**
  * After the final proposal payment, email the payer a link to create their
  * portal password. A later sync for the same purchase does not send again.
@@ -98,6 +156,9 @@ export async function sendPortalSetupEmailAfterPayment(args: {
     .maybeSingle();
   if (alreadySent) return;
 
+  const claimed = await claimPortalSetupEmail(supabase, args.purchaseId);
+  if (!claimed) return;
+
   let email = args.email?.trim() || null;
   let fullName = args.fullName?.trim() || null;
   if (!email && args.offerId) {
@@ -110,14 +171,20 @@ export async function sendPortalSetupEmailAfterPayment(args: {
     email = recipient?.email?.trim() || null;
     fullName = fullName || recipient?.name?.trim() || null;
   }
-  if (!email) return;
+  if (!email) {
+    await releasePortalSetupEmailClaim(supabase, args.purchaseId);
+    return;
+  }
 
   const { data: tenant } = await supabase
     .from(TABLES.tenants)
     .select("display_name")
     .eq("id", args.tenantId)
     .maybeSingle();
-  if (!tenant?.display_name) return;
+  if (!tenant?.display_name) {
+    await releasePortalSetupEmailClaim(supabase, args.purchaseId);
+    return;
+  }
 
   const granted = await grantClientPortalAccess(supabase, {
     tenantId: args.tenantId,
@@ -127,6 +194,7 @@ export async function sendPortalSetupEmailAfterPayment(args: {
   });
   if ("error" in granted) {
     console.error("[portal-setup-email]", granted.error);
+    await releasePortalSetupEmailClaim(supabase, args.purchaseId);
     return;
   }
   if (granted.inviteMethod !== "email") {
@@ -134,6 +202,7 @@ export async function sendPortalSetupEmailAfterPayment(args: {
       "[portal-setup-email]",
       granted.inviteEmailError ?? "Invite email was not sent.",
     );
+    await releasePortalSetupEmailClaim(supabase, args.purchaseId);
     return;
   }
 
