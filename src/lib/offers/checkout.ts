@@ -1,5 +1,10 @@
 import type Stripe from "stripe";
 import type { ClientOfferItem } from "@/lib/database/phase1-types";
+import {
+  annualPrepayCents,
+  offerSupportsAnnualPrepay,
+} from "@/lib/offers/billing-choice";
+import { calculateOfferTotals } from "@/lib/offers/calculate-totals";
 import { resolveCheckoutDiscountsForStage } from "@/lib/offers/checkout-subscription-trial";
 import { isEntitlementOfferItem } from "@/lib/offers/offer-item-metadata";
 import {
@@ -97,6 +102,8 @@ export async function createOfferCheckoutSession(args: {
   request: Request;
   existingCustomerId?: string | null;
   returnContext?: OfferCheckoutReturnContext;
+  /** Customer choice on a monthly proposal. Annual is 12 months for the price of 11. */
+  billingChoice?: "month" | "year";
 }) {
   if (resolveOfferBillingMethod(args.offer) === "proposal_only") {
     throw new Error("Proposal Only offers cannot create Stripe Checkout sessions.");
@@ -183,7 +190,13 @@ export async function createOfferCheckoutSession(args: {
         "Stripe is still confirming this checkout step. Wait a moment, then try again.",
       );
     }
-    if (existing.status === "open" && existing.url) {
+    const storedChoice =
+      existing.metadata?.billing_choice === "year" ? "year" : "month";
+    const requestedChoice =
+      args.billingChoice === "year" || args.billingChoice === "month"
+        ? args.billingChoice
+        : storedChoice;
+    if (existing.status === "open" && existing.url && requestedChoice === storedChoice) {
       return { session: existing, purchaseId: purchase.id };
     }
 
@@ -196,30 +209,73 @@ export async function createOfferCheckoutSession(args: {
   }
 
   const stage = stages[stageIndex]!;
-  const hasRecurring = stage.cadence !== null;
+  const totals = calculateOfferTotals(args.offer.items);
+  const storedBillingChoice =
+    sessionToReplace?.metadata?.billing_choice === "year" ? "year" : "month";
+  const billingChoice =
+    args.billingChoice === "year" || args.billingChoice === "month"
+      ? args.billingChoice
+      : storedBillingChoice;
+  const annualPrepay =
+    billingChoice === "year" &&
+    stage.cadence === "month" &&
+    offerSupportsAnnualPrepay(totals);
+  const hasRecurring = annualPrepay || stage.cadence !== null;
   const mode: Stripe.Checkout.SessionCreateParams.Mode = hasRecurring
     ? "subscription"
     : "payment";
   const appUrl = resolveAppUrl(args.request);
-  const lineItems = stage.items.map((item) => ({
-    price: item.stripe_price_id!,
-    quantity: item.quantity,
-  }));
-  const { couponId: checkoutCouponId, subscriptionTrialDays } =
-    resolveCheckoutDiscountsForStage({
-      items: args.offer.items,
-      stageIndex,
-      stageCadence: stage.cadence,
-    });
+  const oneTimeItems = stage.items.filter((item) => item.billing_type === "one_time");
+  const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = annualPrepay
+    ? [
+        {
+          quantity: 1,
+          price_data: {
+            currency: args.offer.currency.toLowerCase(),
+            unit_amount: annualPrepayCents(totals.recurring_total_cents),
+            recurring: { interval: "year", interval_count: 1 },
+            product_data: {
+              name: `${args.offer.title} — annual (12 months for the price of 11)`,
+            },
+          },
+        },
+        ...oneTimeItems.map((item) => ({
+          price: item.stripe_price_id!,
+          quantity: item.quantity,
+        })),
+      ]
+    : stage.items.map((item) => ({
+        price: item.stripe_price_id!,
+        quantity: item.quantity,
+      }));
+  const { couponId: checkoutCouponId, subscriptionTrialDays } = annualPrepay
+    ? { couponId: null, subscriptionTrialDays: null }
+    : resolveCheckoutDiscountsForStage({
+        items: args.offer.items,
+        stageIndex,
+        stageCadence: stage.cadence,
+      });
   const discounts = checkoutCouponId
     ? [{ coupon: checkoutCouponId }]
     : undefined;
-  const finalStage = stageIndex === stages.length - 1;
+  const finalStage = annualPrepay || stageIndex === stages.length - 1;
+  const stageCount = annualPrepay ? 1 : stages.length;
+  const stageCadence = annualPrepay ? "year" : (stage.cadence ?? "one_time");
   const returnUrls = buildOfferCheckoutReturnUrls({
     appUrl,
     finalStage,
     returnContext: args.returnContext,
   });
+  const stageMetadata = {
+    tenant_id: args.offer.tenant_id,
+    offer_id: args.offer.id,
+    purchase_id: purchase.id,
+    checkout_stage_index: String(annualPrepay ? 0 : stageIndex),
+    checkout_stage_count: String(stageCount),
+    checkout_stage_cadence: stageCadence,
+    checkout_stage_final: String(finalStage),
+    billing_choice: annualPrepay ? "year" : "month",
+  };
 
   const session = await stripe.checkout.sessions.create({
     mode,
@@ -228,29 +284,13 @@ export async function createOfferCheckoutSession(args: {
     customer: customerId,
     customer_email: customerId ? undefined : args.purchaserEmail,
     client_reference_id: args.offer.tenant_id,
-    metadata: {
-      tenant_id: args.offer.tenant_id,
-      offer_id: args.offer.id,
-      purchase_id: purchase.id,
-      checkout_stage_index: String(stageIndex),
-      checkout_stage_count: String(stages.length),
-      checkout_stage_cadence: stage.cadence ?? "one_time",
-      checkout_stage_final: String(finalStage),
-    },
+    metadata: stageMetadata,
     subscription_data: hasRecurring
       ? {
-          ...(subscriptionTrialDays
+          ...(!annualPrepay && subscriptionTrialDays
             ? { trial_period_days: subscriptionTrialDays }
             : {}),
-          metadata: {
-            tenant_id: args.offer.tenant_id,
-            offer_id: args.offer.id,
-            purchase_id: purchase.id,
-            checkout_stage_index: String(stageIndex),
-            checkout_stage_count: String(stages.length),
-            checkout_stage_cadence: stage.cadence ?? "one_time",
-            checkout_stage_final: String(finalStage),
-          },
+          metadata: stageMetadata,
         }
       : undefined,
     success_url: returnUrls.success_url,
@@ -263,13 +303,16 @@ export async function createOfferCheckoutSession(args: {
       "offer",
       args.offer.id,
       "checkout-stage",
-      String(stageIndex),
+      String(annualPrepay ? 0 : stageIndex),
+      annualPrepay ? "annual-prepay" : "standard",
       sessionToReplace?.id ?? "initial",
     ].join(":"),
   });
 
   const supabase = createServiceClient();
-  const cadenceSessionColumn = checkoutSessionColumn(stage);
+  const cadenceSessionColumn = annualPrepay
+    ? "annual_checkout_session_id"
+    : checkoutSessionColumn(stage);
   await supabase
     .from(TABLES.purchases)
     .update({

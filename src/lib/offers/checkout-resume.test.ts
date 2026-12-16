@@ -261,6 +261,37 @@ describe("mixed Checkout resume", () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
+  it("charges 11 months when the customer chooses annual prepay", async () => {
+    mocks.findReusableOfferPurchase.mockResolvedValue(purchase());
+    mocks.create.mockResolvedValue(
+      session({ id: "cs_year", stage: 0, cadence: "year", status: "open" }),
+    );
+
+    await createOfferCheckoutSession({
+      offer: { ...offer, title: "Growth", items: [item("monthly", "month")] },
+      purchaserUserId: "user-1",
+      purchaserEmail: "client@example.com",
+      request,
+      billingChoice: "year",
+    });
+
+    expect(mocks.create.mock.calls[0]?.[0].line_items).toEqual([
+      {
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: 71_500,
+          recurring: { interval: "year", interval_count: 1 },
+          product_data: {
+            name: "Growth — annual (12 months for the price of 11)",
+          },
+        },
+      },
+    ]);
+    expect(mocks.create.mock.calls[0]?.[0].metadata.billing_choice).toBe("year");
+    expect(mocks.create.mock.calls[0]?.[0].discounts).toBeUndefined();
+  });
+
   it("keeps old monthly-only checkout as one stage", async () => {
     mocks.findReusableOfferPurchase.mockResolvedValue(purchase());
     mocks.create.mockResolvedValue(

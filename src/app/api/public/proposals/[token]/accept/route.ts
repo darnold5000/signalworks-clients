@@ -12,6 +12,7 @@ const bodySchema = z.object({
   acceptedName: z.string().trim().min(2).max(200),
   acceptTerms: z.boolean(),
   acceptSow: z.boolean(),
+  billingInterval: z.enum(["month", "year"]).optional(),
 });
 
 export async function POST(request: Request, { params }: { params: Promise<{ token: string }> }) {
@@ -51,6 +52,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
         request,
         existingCustomerId: (subscription?.stripe_customer_id as string | null) ?? null,
         returnContext: { kind: "public_proposal", token },
+        billingChoice: parsed.data.billingInterval,
       });
       return NextResponse.json({
         ok: true,
@@ -95,6 +97,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
       request,
       existingCustomerId: (subscription?.stripe_customer_id as string | null) ?? null,
       returnContext: { kind: "public_proposal", token },
+      billingChoice: parsed.data.billingInterval,
     });
     return NextResponse.json({ ok: true, accepted: true, billingMethod: "stripe_checkout", checkoutUrl: session.url });
   } catch (error) {

@@ -2,7 +2,15 @@ import { notFound } from "next/navigation";
 import { ProposalClientView } from "@/components/portal/proposal-client-view";
 import { PublicProposalAcceptance } from "@/components/portal/public-proposal-acceptance";
 import { PublicProposalCheckoutResume } from "@/components/portal/public-proposal-checkout-resume";
+import {
+  annualPrepayCents,
+  offerSupportsAnnualPrepay,
+} from "@/lib/offers/billing-choice";
 import { resolveOfferBillingMethod } from "@/lib/offers/billing-method";
+import {
+  calculateAmountDueFirstCycle,
+  calculateOfferTotals,
+} from "@/lib/offers/calculate-totals";
 import { getPublicProposal } from "@/lib/proposals/public-access";
 import { getPublicProposalCheckoutResume } from "@/lib/proposals/public-checkout";
 
@@ -33,6 +41,9 @@ export default async function PublicProposalPage({
     Boolean(checkoutResume?.needsAnnualSetup) ||
     Boolean(checkoutResume?.purchaseComplete) ||
     paymentSetupInProgress;
+  const totals = calculateOfferTotals(proposal.offer.items);
+  const showBillingChoice =
+    billingMethod === "stripe_checkout" && offerSupportsAnnualPrepay(totals);
   const termsHref = proposal.terms ? `/proposal/${token}/terms` : null;
   const sowHref = proposal.sow ? `/proposal/${token}/sow` : null;
 
@@ -71,6 +82,19 @@ export default async function PublicProposalPage({
               termsHref={termsHref}
               sowHref={sowHref}
               proposalOnly={billingMethod === "proposal_only"}
+              billingChoice={
+                showBillingChoice
+                  ? {
+                      currency: proposal.offer.currency,
+                      monthlyCents: totals.recurring_total_cents,
+                      annualCents: annualPrepayCents(totals.recurring_total_cents),
+                      dueMonthlyCents: calculateAmountDueFirstCycle(totals),
+                      dueAnnualCents:
+                        totals.initial_total_cents +
+                        annualPrepayCents(totals.recurring_total_cents),
+                    }
+                  : undefined
+              }
             />
           )
         }
