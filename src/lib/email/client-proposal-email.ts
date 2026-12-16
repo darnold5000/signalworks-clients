@@ -35,16 +35,7 @@ export async function sendClientProposalEmail(args: {
   }
 
   const firstName = args.fullName.trim().split(/\s+/)[0] || "there";
-  const portalName = `${siteConfig.name} ${siteConfig.productName}`;
-  const ctaLabel =
-    args.linkType === "login"
-      ? `Sign in to review your proposal`
-      : `Review your proposal in ${portalName}`;
-
-  const intro =
-    args.linkType === "login"
-      ? `${siteConfig.name} has a new proposal ready for <strong>${escapeHtml(args.businessName)}</strong>. Sign in to review services, pricing, and next steps.`
-      : `${siteConfig.name} has a new proposal ready for <strong>${escapeHtml(args.businessName)}</strong>. Use the secure link below to review services, pricing, and next steps.`;
+  const supportEmail = siteConfig.supportEmail;
 
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -55,25 +46,29 @@ export async function sendClientProposalEmail(args: {
     body: JSON.stringify({
       from: fromHeader,
       to: [args.email.trim().toLowerCase()],
-      reply_to: siteConfig.supportEmail,
-      subject: `New proposal: ${args.offerTitle}`,
+      reply_to: supportEmail,
+      subject: `Your proposal from ${siteConfig.name}`,
       html: [
         `<p>Hi ${escapeHtml(firstName)},</p>`,
-        `<p>${intro}</p>`,
+        `<p>Your proposal from ${escapeHtml(siteConfig.name)} is ready to review. It includes the services, pricing, and next steps we discussed.</p>`,
         `<p><strong>${escapeHtml(args.offerTitle)}</strong></p>`,
-        `<p><a href="${args.portalLink}">${escapeHtml(ctaLabel)}</a></p>`,
-        `<p>If you were not expecting this, contact us at <a href="mailto:${siteConfig.supportEmail}">${siteConfig.supportEmail}</a>.</p>`,
+        `<p><a href="${args.portalLink}">Review your proposal</a></p>`,
+        `<p>If everything looks good, you can accept the proposal and complete payment through the secure link. If you have any questions, just reply to this email or contact us at <a href="mailto:${supportEmail}">${supportEmail}</a>.</p>`,
+        `<p>Thanks,<br>${escapeHtml(siteConfig.name)}</p>`,
       ].join(""),
       text: [
         `Hi ${firstName},`,
         "",
-        `${siteConfig.name} has a new proposal ready for ${args.businessName}.`,
+        `Your proposal from ${siteConfig.name} is ready to review. It includes the services, pricing, and next steps we discussed.`,
+        "",
         args.offerTitle,
         "",
-        `${ctaLabel}:`,
-        args.portalLink,
+        `Review your proposal: ${args.portalLink}`,
         "",
-        `Questions? Email ${siteConfig.supportEmail}.`,
+        `If everything looks good, you can accept the proposal and complete payment through the secure link. If you have any questions, just reply to this email or contact us at ${supportEmail}.`,
+        "",
+        "Thanks,",
+        siteConfig.name,
       ].join("\n"),
     }),
   });
