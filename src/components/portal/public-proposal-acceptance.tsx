@@ -2,11 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui";
-import {
-  ANNUAL_CANCELLATION_POLICY,
-  ANNUAL_PREPAY_NOTE,
-  MONTHLY_CANCELLATION_POLICY,
-} from "@/lib/offers/billing-choice";
+import { ANNUAL_PREPAY_NOTE } from "@/lib/offers/billing-choice";
 import { formatMoney } from "@/lib/utils";
 
 function AgreementLink({ href, children }: { href?: string | null; children: string }) {
@@ -54,13 +50,13 @@ export function PublicProposalAcceptance({ token, recipientName, recipientEmail,
         <label className="flex gap-2 text-sm">
           <input type="radio" name="billing-interval" checked={interval === "month"} onChange={() => setInterval("month")} />
           <span>
-            Monthly — {formatMoney(billingChoice.monthlyCents, billingChoice.currency)}/month. {MONTHLY_CANCELLATION_POLICY}
+            Monthly — {formatMoney(billingChoice.monthlyCents, billingChoice.currency)}/month
           </span>
         </label>
         <label className="flex gap-2 text-sm">
           <input type="radio" name="billing-interval" checked={interval === "year"} onChange={() => setInterval("year")} />
           <span>
-            Annual — {formatMoney(billingChoice.annualCents, billingChoice.currency)}/year. {ANNUAL_PREPAY_NOTE} {ANNUAL_CANCELLATION_POLICY}
+            Annual — {formatMoney(billingChoice.annualCents, billingChoice.currency)}/year ({ANNUAL_PREPAY_NOTE})
           </span>
         </label>
         {selectedDue !== null ? (

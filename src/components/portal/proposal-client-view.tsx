@@ -16,9 +16,7 @@ import {
   proposalInvestmentHasLineItems,
 } from "@/lib/offers/proposal-investment-display";
 import {
-  ANNUAL_CANCELLATION_POLICY,
   ANNUAL_PREPAY_NOTE,
-  MONTHLY_CANCELLATION_POLICY,
   annualPrepayCents,
   offerSupportsAnnualPrepay,
 } from "@/lib/offers/billing-choice";
@@ -365,7 +363,7 @@ export function ProposalClientView({
               ) : null}
               {annualPrepay ? (
                 <div className="flex justify-between gap-6">
-                  <dt className="text-muted">Annual prepay (1 month free)</dt>
+                  <dt className="text-muted">Annual ({ANNUAL_PREPAY_NOTE})</dt>
                   <dd className="font-medium">
                     {formatMoney(annualPriceCents, offer.currency)}/year
                   </dd>
@@ -431,15 +429,6 @@ export function ProposalClientView({
                 ? "Billing will be handled separately. No payment or Stripe billing change occurs when this proposal is accepted."
                 : "One-time charges are due at checkout. Recurring services renew at the billing frequency shown above until canceled."}
             </p>
-            {totals.recurring_total_cents > 0 ? (
-              <p className="mt-2 leading-6">{MONTHLY_CANCELLATION_POLICY}</p>
-            ) : null}
-            {annualPrepay || totals.annual_recurring_total_cents > 0 ? (
-              <p className="mt-2 leading-6">
-                {ANNUAL_CANCELLATION_POLICY}
-                {annualPrepay ? ` ${ANNUAL_PREPAY_NOTE}` : ""}
-              </p>
-            ) : null}
             {offer.requires_terms_acceptance ? (
               <p className="mt-2 leading-6">
                 Acceptance of the applicable{" "}
