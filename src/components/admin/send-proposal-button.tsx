@@ -6,11 +6,12 @@ import { Button } from "@/components/ui";
 import type { ClientOfferStatus, TenantContact } from "@/lib/database/phase1-types";
 import { proposalCanBeSent, proposalSendDisabledReason, proposalSendLabel } from "@/lib/admin/proposal-send-policy";
 
-export function SendProposalButton({ tenantId, offerId, offerStatus, contacts }: {
+export function SendProposalButton({ tenantId, offerId, offerStatus, contacts, beforeSend }: {
   tenantId: string;
   offerId: string;
   offerStatus: ClientOfferStatus;
   contacts: TenantContact[];
+  beforeSend?: () => Promise<boolean>;
 }) {
   const router = useRouter();
   const eligible = contacts.filter((contact) => Boolean(contact.email));
@@ -26,6 +27,10 @@ export function SendProposalButton({ tenantId, offerId, offerStatus, contacts }:
   async function onSend() {
     setLoading(true); setError(null); setResult(null);
     try {
+      if (beforeSend) {
+        const saved = await beforeSend();
+        if (!saved) return;
+      }
       const res = await fetch(`/api/admin/clients/${tenantId}/offers/${offerId}/send`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contactIds: selected }),
       });

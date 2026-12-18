@@ -231,7 +231,7 @@ export function OfferBuilder({
     );
   }
 
-  async function saveProposal(): Promise<boolean> {
+  async function saveProposal(options?: { quiet?: boolean }): Promise<boolean> {
     if (!selected || selected.status !== "draft") return false;
     setBusy(true);
     setError(null);
@@ -254,7 +254,7 @@ export function OfferBuilder({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not save proposal");
       await refreshOffers(selected.id);
-      setMessage("Draft saved.");
+      if (!options?.quiet) setMessage("Draft saved.");
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save proposal");
@@ -979,6 +979,7 @@ export function OfferBuilder({
                         offerId={selected.id}
                         offerStatus={selected.status}
                         contacts={contacts}
+                        beforeSend={() => saveProposal({ quiet: true })}
                       />
                       {recipientDeliveries.some(
                         (recipient) => recipient.offer_id === selected.id,
@@ -1041,8 +1042,9 @@ export function OfferBuilder({
                       </Button>
                     </div>
                     <p className="text-xs text-muted">
-                      Preview saves proposal text and features first. Save pricing
-                      to the draft before previewing commercial changes.
+                      Preview and Send save the proposal title, summary, description,
+                      and scope first. Save pricing to the draft before sending
+                      commercial changes.
                     </p>
                   </div>
                 ) : (
