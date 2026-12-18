@@ -47,7 +47,7 @@ export async function sendClientProposalEmail(args: {
       from: fromHeader,
       to: [args.email.trim().toLowerCase()],
       reply_to: supportEmail,
-      subject: `Your proposal from ${siteConfig.name}`,
+      subject: `${args.businessName.trim() || siteConfig.name}: proposal ready — activate your new web services`,
       html: [
         `<p>Hi ${escapeHtml(firstName)},</p>`,
         `<p>Your proposal from ${escapeHtml(siteConfig.name)} is ready to review. It includes the services, pricing, and next steps we discussed.</p>`,
