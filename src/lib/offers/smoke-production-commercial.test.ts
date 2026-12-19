@@ -305,10 +305,10 @@ describeProd("production commercial proposal smoke", () => {
     expect(restored?.billing_method).toBe("stripe_checkout");
   });
 
-  it("rejects commercial config mutations on non-draft offers", async () => {
+  it("rejects commercial config mutations on accepted offers", async () => {
     await supabase
       .from(TABLES.clientOffers)
-      .update({ status: "published", published_at: new Date().toISOString() })
+      .update({ status: "accepted", published_at: new Date().toISOString() })
       .eq("id", offerId);
 
     await expect(assertDraftOfferEditable(tenantId, offerId)).rejects.toBeInstanceOf(
@@ -316,7 +316,7 @@ describeProd("production commercial proposal smoke", () => {
     );
     await expect(
       applyCommercialConfigToOffer({ tenantId, offerId, config: baseConfig() }),
-    ).rejects.toThrow(/draft/i);
+    ).rejects.toThrow(/edited/i);
 
     await supabase
       .from(TABLES.clientOffers)

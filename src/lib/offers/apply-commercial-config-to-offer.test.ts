@@ -164,7 +164,7 @@ describe("applyCommercialConfigToOffer", () => {
           }),
           update: () => ({
             eq: () => ({
-              eq: updateEq,
+              in: updateEq,
             }),
           }),
         };
@@ -179,11 +179,11 @@ describe("applyCommercialConfigToOffer", () => {
     });
   });
 
-  it("rejects non-draft offers", async () => {
+  it("rejects offers that are already accepted", async () => {
     mocks.from.mockImplementation(() => ({
       select: () => ({
         eq: () => ({
-          maybeSingle: async () => ({ data: { status: "published", tenant_id: "tenant-1" } }),
+          maybeSingle: async () => ({ data: { status: "accepted", tenant_id: "tenant-1" } }),
         }),
       }),
     }));

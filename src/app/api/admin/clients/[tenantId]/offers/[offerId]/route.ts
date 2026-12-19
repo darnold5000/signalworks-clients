@@ -9,10 +9,15 @@ import {
 } from "@/lib/offers/build-offer-item-payload";
 import { DISCOUNT_SCOPE } from "@/lib/offers/discount-scope";
 import { getOfferWithItems } from "@/lib/offers/queries";
-import { isPlatformAdmin } from "@/lib/auth";
+import { getCurrentProfile, isPlatformAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { TABLES } from "@/lib/supabase/tables";
 import { replaceOfferFeatures } from "@/lib/offers/replace-offer-features";
+import {
+  proposalCanBeDeleted,
+  proposalCanBeEdited,
+} from "@/lib/offers/offer-lifecycle";
+import { refreshSentOffer } from "@/lib/offers/refresh-sent-offer";
 
 const itemSchema = z.object({
   itemType: z.enum([
@@ -97,7 +102,8 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ tenantId: string; offerId: string }> },
 ) {
-  if (!(await isPlatformAdmin())) {
+  const profile = await getCurrentProfile();
+  if (!profile || !(await isPlatformAdmin())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -119,9 +125,19 @@ export async function PATCH(
     return NextResponse.json({ error: "Offer not found" }, { status: 404 });
   }
 
-  if (existing.status !== "draft") {
+  if (!proposalCanBeEdited(existing.status)) {
     return NextResponse.json(
-      { error: "Only draft offers can be edited" },
+      { error: "This proposal can no longer be edited" },
+      { status: 400 },
+    );
+  }
+
+  if (
+    existing.status !== "draft" &&
+    parsed.data.billingMethod !== undefined
+  ) {
+    return NextResponse.json(
+      { error: "Billing method cannot change after a proposal is sent" },
       { status: 400 },
     );
   }
@@ -225,10 +241,15 @@ export async function PATCH(
 
   if (parsed.data.applyCommercialConfig) {
     try {
-      const offer = await applyCommercialConfigToOffer({
+      await applyCommercialConfigToOffer({
         tenantId,
         offerId,
         config: parsed.data.applyCommercialConfig,
+      });
+      const offer = await refreshSentOffer({
+        tenantId,
+        offerId,
+        actorUserId: profile.id,
       });
       return NextResponse.json({ offer });
     } catch (error) {
@@ -239,8 +260,18 @@ export async function PATCH(
   }
 
   await recalculateOfferTotals(offerId);
-  const offer = await getOfferWithItems(offerId);
-  return NextResponse.json({ offer });
+  try {
+    const offer = await refreshSentOffer({
+      tenantId,
+      offerId,
+      actorUserId: profile.id,
+    });
+    return NextResponse.json({ offer });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Could not save proposal.";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
 }
 
 export async function DELETE(
@@ -264,9 +295,27 @@ export async function DELETE(
     return NextResponse.json({ error: "Offer not found" }, { status: 404 });
   }
 
-  if (existing.status !== "draft") {
+  if (!proposalCanBeDeleted(existing.status)) {
     return NextResponse.json(
-      { error: "Only draft offers can be deleted" },
+      {
+        error:
+          existing.status === "published" || existing.status === "viewed"
+            ? "Cancel this proposal before deleting it"
+            : "This proposal cannot be deleted",
+      },
+      { status: 400 },
+    );
+  }
+
+  const { data: purchase } = await supabase
+    .from(TABLES.purchases)
+    .select("id")
+    .eq("offer_id", offerId)
+    .limit(1)
+    .maybeSingle();
+  if (purchase) {
+    return NextResponse.json(
+      { error: "This proposal has a payment record and cannot be deleted" },
       { status: 400 },
     );
   }
@@ -277,7 +326,7 @@ export async function DELETE(
     .eq("id", offerId);
   if (error) {
     return NextResponse.json(
-      { error: "Could not delete draft offer" },
+      { error: "Could not delete proposal" },
       { status: 400 },
     );
   }

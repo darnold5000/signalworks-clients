@@ -12,6 +12,10 @@ import {
 import type { ClientOfferItem } from "@/lib/database/phase1-types";
 import { calculateOfferTotals } from "@/lib/offers/calculate-totals";
 import { isManagedCommercialOfferItem } from "@/lib/offers/managed-commercial-items";
+import {
+  EDITABLE_OFFER_STATUSES,
+  proposalCanBeEdited,
+} from "@/lib/offers/offer-lifecycle";
 import { getOfferWithItemsWithServiceClient } from "@/lib/offers/queries";
 import { createServiceClient } from "@/lib/supabase/server";
 import { TABLES } from "@/lib/supabase/tables";
@@ -32,7 +36,7 @@ function inclusionProducts(prefix: string, names: string[]) {
 }
 
 export class OfferNotEditableError extends Error {
-  constructor(message = "Only draft proposals can be edited.") {
+  constructor(message = "This proposal can no longer be edited.") {
     super(message);
     this.name = "OfferNotEditableError";
   }
@@ -52,7 +56,7 @@ export async function assertDraftOfferEditable(
   if (!existing || existing.tenant_id !== tenantId) {
     throw new Error("Offer not found.");
   }
-  if (existing.status !== "draft") {
+  if (!proposalCanBeEdited(existing.status)) {
     throw new OfferNotEditableError();
   }
 }
@@ -244,7 +248,7 @@ export async function applyCommercialConfigToOffer(args: {
       setup_inclusions: args.config.setupInclusions,
     })
     .eq("id", args.offerId)
-    .eq("status", "draft");
+    .in("status", [...EDITABLE_OFFER_STATUSES]);
 
   if (offerUpdateError) {
     throw new Error("Could not update proposal totals.");

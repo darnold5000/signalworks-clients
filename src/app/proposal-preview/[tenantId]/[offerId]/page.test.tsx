@@ -91,6 +91,28 @@ describe("proposal preview route", () => {
     expect(createCheckout).not.toHaveBeenCalled();
   });
 
+  it("previews a sent proposal that can still be updated", async () => {
+    getOfferWithItems.mockResolvedValue({
+      id: "offer-1",
+      tenant_id: "tenant-1",
+      title: "Sent proposal",
+      status: "published",
+      billing_method: "stripe_checkout",
+      currency: "usd",
+      requires_terms_acceptance: true,
+      items: [],
+      features: [],
+    });
+
+    const page = await ProposalPreviewPage({
+      params: Promise.resolve({ tenantId: "tenant-1", offerId: "offer-1" }),
+    });
+    const html = renderToStaticMarkup(page);
+
+    expect(html).toContain("Preview mode");
+    expect(html).toContain("Checkout stays off");
+  });
+
   it("renders Proposal Only preview without checkout language", async () => {
     getOfferWithItems.mockResolvedValue({
       id: "offer-1",

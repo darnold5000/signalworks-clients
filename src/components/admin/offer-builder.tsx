@@ -33,6 +33,11 @@ import {
   featureLabelsToScopeText,
   scopeTextToFeatureLabels,
 } from "@/lib/offers/proposal-scope";
+import {
+  proposalCanBeCanceled,
+  proposalCanBeDeleted,
+  proposalCanBeEdited,
+} from "@/lib/offers/offer-lifecycle";
 
 type OfferWithItems = ClientOffer & {
   items: ClientOfferItem[];
@@ -232,7 +237,7 @@ export function OfferBuilder({
   }
 
   async function saveProposal(options?: { quiet?: boolean }): Promise<boolean> {
-    if (!selected || selected.status !== "draft") return false;
+    if (!selected || !proposalCanBeEdited(selected.status)) return false;
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -254,7 +259,11 @@ export function OfferBuilder({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not save proposal");
       await refreshOffers(selected.id);
-      if (!options?.quiet) setMessage("Draft saved.");
+      if (!options?.quiet) {
+        setMessage(
+          selected.status === "draft" ? "Draft saved." : "Proposal updated.",
+        );
+      }
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save proposal");
@@ -265,7 +274,7 @@ export function OfferBuilder({
   }
 
   async function applyCommercialPricing(config: CommercialOfferConfig) {
-    if (!selected || selected.status !== "draft") return;
+    if (!selected || !proposalCanBeEdited(selected.status)) return;
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -299,7 +308,7 @@ export function OfferBuilder({
   }
 
   async function previewAsClient() {
-    if (!selected || selected.status !== "draft") return;
+    if (!selected || !proposalCanBeEdited(selected.status)) return;
     const previewWindow = window.open("about:blank", "_blank");
     if (!previewWindow) {
       setError(
@@ -327,10 +336,38 @@ export function OfferBuilder({
     }
   }
 
-  async function deleteDraft() {
-    if (!selected || selected.status !== "draft") return;
+  async function cancelProposal() {
+    if (!selected || !proposalCanBeCanceled(selected.status)) return;
     const confirmed = window.confirm(
-      "Delete proposal?\n\nThis will permanently delete this draft and its line items. No billing will be affected.",
+      "Cancel proposal?\n\nThe client link will stop working and this proposal can no longer be accepted.",
+    );
+    if (!confirmed) return;
+
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(
+        `/api/admin/clients/${tenantId}/offers/${selected.id}/cancel`,
+        { method: "POST" },
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not cancel proposal");
+      await refreshOffers(selected.id);
+      setMessage("Proposal canceled. The client link no longer works.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not cancel proposal");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteProposal() {
+    if (!selected || !proposalCanBeDeleted(selected.status)) return;
+    const confirmed = window.confirm(
+      selected.status === "draft"
+        ? "Delete proposal?\n\nThis will permanently delete this draft and its line items. No billing will be affected."
+        : "Delete proposal?\n\nThis will permanently delete this canceled proposal and its client link.",
     );
     if (!confirmed) return;
 
@@ -343,14 +380,14 @@ export function OfferBuilder({
         { method: "DELETE" },
       );
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Could not delete draft");
+      if (!res.ok) throw new Error(data.error ?? "Could not delete proposal");
 
       const remainingOffers = offers.filter((offer) => offer.id !== selected.id);
       setOffers(remainingOffers);
       setSelectedId(remainingOffers[0]?.id ?? null);
-      setMessage("Draft proposal deleted. No billing was affected.");
+      setMessage("Proposal deleted. No billing was affected.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete draft");
+      setError(err instanceof Error ? err.message : "Could not delete proposal");
     } finally {
       setBusy(false);
     }
@@ -485,10 +522,10 @@ export function OfferBuilder({
   }
 
   async function removeItem(item: ClientOfferItem) {
-    if (!selected || selected.status !== "draft") return;
+    if (!selected || !proposalCanBeEdited(selected.status)) return;
     if (
       !window.confirm(
-        `Remove line item?\n\n“${item.name}” will be removed from this draft proposal.`,
+        `Remove line item?\n\n“${item.name}” will be removed from this proposal.`,
       )
     ) {
       return;
@@ -716,7 +753,7 @@ export function OfferBuilder({
                   ) : null}
                 </div>
 
-                {selected.status === "draft" ? (
+                {proposalCanBeEdited(selected.status) ? (
                   <div className="space-y-6">
                     <ProposalSection title="Proposal details">
                       <div className="grid gap-3">
@@ -779,7 +816,7 @@ export function OfferBuilder({
                       />
                       <p className="mt-2 text-xs text-muted">
                         Paste a full scope at once. Paragraphs, line breaks, and
-                        bullet-prefixed lines are preserved when you save the draft.
+                        bullet-prefixed lines are preserved when you save.
                       </p>
                     </ProposalSection>
 
@@ -811,7 +848,11 @@ export function OfferBuilder({
                         {BILLING_OPTIONS.map((option) => (
                           <label
                             key={option.value}
-                            className={`cursor-pointer rounded-lg border p-4 text-sm ${
+                            className={`rounded-lg border p-4 text-sm ${
+                              selected.status === "draft"
+                                ? "cursor-pointer"
+                                : "cursor-default"
+                            } ${
                               resolveOfferBillingMethod(selected) === option.value
                                 ? "border-accent bg-accent/5 ring-1 ring-accent"
                                 : "border-border"
@@ -822,6 +863,7 @@ export function OfferBuilder({
                                 type="radio"
                                 name={`billing-method-${selected.id}`}
                                 value={option.value}
+                                disabled={selected.status !== "draft"}
                                 checked={
                                   resolveOfferBillingMethod(selected) ===
                                   option.value
@@ -1021,7 +1063,7 @@ export function OfferBuilder({
                         onClick={() => void saveProposal()}
                         disabled={busy || selected.title.trim().length < 2}
                       >
-                        Save draft
+                        {selected.status === "draft" ? "Save draft" : "Save changes"}
                       </Button>
                       <Button
                         type="button"
@@ -1031,20 +1073,36 @@ export function OfferBuilder({
                       >
                         Preview as Client ↗
                       </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="text-danger hover:text-danger"
-                        onClick={() => void deleteDraft()}
-                        disabled={busy}
-                      >
-                        Delete draft
-                      </Button>
+                      {proposalCanBeCanceled(selected.status) ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="text-danger hover:text-danger"
+                          onClick={() => void cancelProposal()}
+                          disabled={busy}
+                        >
+                          Cancel proposal
+                        </Button>
+                      ) : null}
+                      {proposalCanBeDeleted(selected.status) ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="text-danger hover:text-danger"
+                          onClick={() => void deleteProposal()}
+                          disabled={busy}
+                        >
+                          {selected.status === "draft"
+                            ? "Delete draft"
+                            : "Delete proposal"}
+                        </Button>
+                      ) : null}
                     </div>
                     <p className="text-xs text-muted">
                       Preview and Send save the proposal title, summary, description,
-                      and scope first. Save pricing to the draft before sending
-                      commercial changes.
+                      and scope first. Save pricing before sending commercial
+                      changes. A sent proposal keeps the same client link after you
+                      save.
                     </p>
                   </div>
                 ) : (
@@ -1110,6 +1168,19 @@ export function OfferBuilder({
                               </li>
                             ))}
                         </ul>
+                      </div>
+                    ) : null}
+                    {proposalCanBeDeleted(selected.status) ? (
+                      <div className="mt-4">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="text-danger hover:text-danger"
+                          onClick={() => void deleteProposal()}
+                          disabled={busy}
+                        >
+                          Delete proposal
+                        </Button>
                       </div>
                     ) : null}
                   </>

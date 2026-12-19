@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProposalClientView } from "@/components/portal/proposal-client-view";
 import { requireAdmin } from "@/lib/auth";
+import { proposalCanBeEdited } from "@/lib/offers/offer-lifecycle";
 import {
   getOfferTenantDisplayName,
   getOfferWithItems,
@@ -15,7 +16,7 @@ export default async function ProposalPreviewPage({
   await requireAdmin();
   const { tenantId, offerId } = await params;
   const offer = await getOfferWithItems(offerId);
-  if (!offer || offer.tenant_id !== tenantId || offer.status !== "draft") {
+  if (!offer || offer.tenant_id !== tenantId || !proposalCanBeEdited(offer.status)) {
     notFound();
   }
   const clientBusinessName = await getOfferTenantDisplayName(tenantId);
@@ -29,8 +30,8 @@ export default async function ProposalPreviewPage({
               Preview mode
             </p>
             <p className="text-sm">
-              This proposal has not been published. This is how the client will
-              see it.
+              This is how the client will see the proposal. Checkout stays off
+              in preview.
             </p>
           </div>
           <Link
